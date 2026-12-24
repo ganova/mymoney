@@ -127,6 +127,7 @@ export interface Transaction {
   raw?: string;
   created_at?: string;
   /** saldo akun setelah transaksi ini (hanya dari daftar transaksi) */
+  /** saldo berjalan: akun yang difilter, atau total semua akun non-kredit */
   balance_after?: number;
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -33,7 +32,8 @@ type Transaction struct {
 	Source         string `json:"source"`
 	Raw            string `json:"raw,omitempty"`
 	CreatedAt      string `json:"created_at"`
-	// BalanceAfter: saldo akun (AccountID) tepat setelah transaksi ini, menurut
+	// BalanceAfter: saldo akun yang difilter, atau total saldo semua akun bila tanpa
+	// filter akun, tepat setelah transaksi ini menurut
 	// urutan tanggal lalu id. Hanya diisi oleh ListTransactions.
 	BalanceAfter *int64 `json:"balance_after,omitempty"`
 }
@@ -289,13 +289,13 @@ func (s *Store) ListTransactions(ctx context.Context, f TxFilter) ([]Transaction
 		f.Limit = 200
 	}
 	args = append(args, f.Limit, f.Offset)
-	// saldo berjalan: akun yang difilter, atau akun sumber tiap transaksi
-	acct := "t.account_id"
-	if f.AccountID != 0 {
-		acct = strconv.FormatInt(f.AccountID, 10)
+	// saldo berjalan: akun yang difilter, atau total semua akun buku ini
+	balArgs := []any{f.AccountID, 0, 0}
+	if f.AccountID == 0 {
+		balArgs = []any{0, 1, LedgerID(ctx)}
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+txCols+`, `+balanceAfterSQL(acct)+` FROM transactions t WHERE `+strings.Join(where, " AND ")+
-		` ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`, args...)
+	rows, err := s.DB.QueryContext(ctx, runningBalanceSQL+`SELECT `+txCols+`, (SELECT bal FROM run WHERE run.rid = t.id) FROM transactions t WHERE `+strings.Join(where, " AND ")+
+		` ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`, append(balArgs, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -380,21 +380,24 @@ func sameInt(a, b *int64) bool {
 	return *a == *b
 }
 
-// balanceAfterSQL menghitung saldo akun acct (ekspresi SQL, mis. "t.account_id"
-// atau id akun) setelah transaksi t: saldo awal + semua transaksi akun itu yang
-// terjadi sebelum atau sama dengan t (urut tanggal, lalu id), dengan aturan
-// yang sama seperti saldo akun.
-func balanceAfterSQL(acct string) string {
-	return `((SELECT a.opening_balance FROM accounts a WHERE a.id = ` + acct + `)
-  + COALESCE((SELECT SUM(
-      CASE WHEN t2.account_id = ` + acct + ` THEN
-        CASE t2.type WHEN 'income' THEN t2.amount WHEN 'adjust' THEN t2.amount ELSE -t2.amount END
-      ELSE 0 END
-      + CASE WHEN t2.to_account_id = ` + acct + ` AND t2.type = 'transfer' THEN t2.amount ELSE 0 END)
-    FROM transactions t2
-    WHERE (t2.account_id = ` + acct + ` OR t2.to_account_id = ` + acct + `)
-      AND (t2.date < t.date OR (t2.date = t.date AND t2.id <= t.id))), 0))`
-}
+// runningBalanceSQL menghitung saldo berjalan setelah setiap transaksi (urut
+// tanggal, lalu id) dengan aturan yang sama seperti saldo akun. Cakupannya satu
+// akun, atau semua akun aktif non-kartu-kredit di satu buku — sama dengan "Total
+// saldo" di halaman Akun, sehingga baris terakhir selalu cocok dengan halaman itu.
+// Parameter: id akun, 1 bila semua akun, id buku.
+const runningBalanceSQL = `WITH scope AS MATERIALIZED (
+  SELECT id, opening_balance FROM accounts
+  WHERE id = ? OR (? = 1 AND ledger_id = ? AND archived = 0 AND type != 'credit')
+), run AS MATERIALIZED (
+  SELECT x.id AS rid, (SELECT COALESCE(SUM(opening_balance), 0) FROM scope) + SUM(
+    CASE WHEN x.account_id IN (SELECT id FROM scope) THEN
+      CASE WHEN x.type IN ('income', 'adjust') THEN x.amount ELSE -x.amount END
+    ELSE 0 END
+    + CASE WHEN x.type = 'transfer' AND x.to_account_id IN (SELECT id FROM scope) THEN x.amount ELSE 0 END
+  ) OVER (ORDER BY x.date, x.id ROWS UNBOUNDED PRECEDING) AS bal
+  FROM transactions x
+)
+`
 
 // rowWithExtra memindai kolom txCols lalu satu kolom tambahan.
 type rowWithExtra struct {

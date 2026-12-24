@@ -3,7 +3,7 @@
   import { app, ui, activeAccounts, activeCategories, acc, anyAccount, cat, source, changed, openTx, toast, toastError } from '../lib/state.svelte';
   import { api, qs } from '../lib/api';
   import { route } from '../lib/router.svelte';
-  import { rp, dayLabel, shortDate } from '../lib/format';
+  import { rp, addDays, dayLabel, shortDate } from '../lib/format';
   import Icon from '../components/Icon.svelte';
   import TxItem from '../components/TxItem.svelte';
   import PeriodNav from '../components/PeriodNav.svelte';
@@ -152,6 +152,31 @@
       bulkBusy = false;
     }
   }
+  // ---- rekonsiliasi: saldo sekarang = angka di halaman Akun & Saldo ----
+  const balanceNow = $derived(
+    accountId
+      ? (acc(accountId)?.balance ?? 0)
+      : app.accounts.filter((a) => !a.archived && a.type !== 'credit').reduce((s, a) => s + a.balance, 0),
+  );
+  // transaksi setelah periode yang tampil ikut dihitung di saldo sekarang
+  let later = $state<Transaction[]>([]);
+  const laterFrom = $derived(!allTime && period?.key === periodKey ? addDays(period.end, 1) : '');
+  $effect(() => {
+    app.dataVersion;
+    later = [];
+    if (!ui.desktop || !laterFrom) return;
+    const ctrl = new AbortController();
+    api.get<Transaction[]>('/transactions' + qs({ from: laterFrom, account: accountId, limit: 1000 }), ctrl.signal).then((r) => (later = r)).catch(() => {});
+    return () => ctrl.abort();
+  });
+  const showLater = $derived(later.length > 0 && !q && !type && !categoryId && sortKey === 'date' && list.length > 0);
+  // list selalu urut terbaru dahulu dari server
+  const laterDiff = $derived(showLater ? balanceNow - (list[0].balance_after ?? balanceNow) : 0);
+  function openLater() {
+    fromDate = laterFrom;
+    allTime = true;
+  }
+
   const arrow = (k: SortKey) => (sortKey === k ? (sortDir === 1 ? ' ▲' : ' ▼') : '');
 
   function addNew() {
@@ -226,6 +251,7 @@
     <div class="grow"><div class="tiny muted">Masuk</div><div class="bold num good">{rp(totalIn)}</div></div>
     <div class="grow"><div class="tiny muted">Keluar</div><div class="bold num">{rp(totalOut)}</div></div>
     <div class="grow"><div class="tiny muted">Jumlah</div><div class="bold num">{list.length}</div></div>
+    <div class="grow desk-only" title="Sama dengan halaman Akun & Saldo"><div class="tiny muted">Saldo sekarang · {accountId ? acc(accountId)?.name : 'semua akun'}</div><div class="bold num" class:bad={balanceNow < 0}>{rp(balanceNow)}</div></div>
   </div>
 
   <div class:dim={loading}>
@@ -246,10 +272,19 @@
               <th><button onclick={() => sortBy('category')}>Kategori{arrow('category')}</button></th>
               <th><button onclick={() => sortBy('account')}>Akun{arrow('account')}</button></th>
               <th class="r"><button onclick={() => sortBy('amount')}>Nominal{arrow('amount')}</button></th>
-              <th class="r" title="Saldo akun tepat setelah transaksi ini">Saldo{accountId ? ` ${acc(accountId)?.name ?? ''}` : ''}</th>
+              <th class="r" title={accountId ? 'Saldo akun ini tepat setelah transaksi' : 'Total saldo semua akun (tanpa kartu kredit) tepat setelah transaksi'}>{accountId ? `Saldo ${acc(accountId)?.name ?? ''}` : 'Total saldo'}</th>
             </tr>
           </thead>
           <tbody>
+            {#snippet laterRow()}
+              <tr class="later" onclick={openLater} tabindex="0" onkeydown={(e) => e.key === 'Enter' && openLater()}>
+                <td class="ck">📅</td>
+                <td colspan="4"><b>{later.length} transaksi setelah {shortDate(period?.end ?? '')}</b> <span class="muted">di luar periode ini, sudah dihitung di saldo ·</span> <span class="link">Lihat</span></td>
+                <td class="r num am">{laterDiff > 0 ? '+' : laterDiff < 0 ? '−' : ''}{rp(Math.abs(laterDiff))}</td>
+                <td class="r num bal">{rp(balanceNow)}</td>
+              </tr>
+            {/snippet}
+            {#if showLater && sortDir === -1}{@render laterRow()}{/if}
             {#each rows as t (t.id)}
               {@const c = cat(t.category_id)}
               {@const s = source(t.income_source_id)}
@@ -269,6 +304,7 @@
                 <td class="r num bal" class:bad={(t.balance_after ?? 0) < 0}>{t.balance_after === undefined ? '' : rp(t.balance_after)}</td>
               </tr>
             {/each}
+            {#if showLater && sortDir === 1}{@render laterRow()}{/if}
           </tbody>
         </table>
       </div>
@@ -343,6 +379,7 @@
   .tx td { padding: 5px 10px; vertical-align: middle; }
   .tx tbody tr { cursor: pointer; border-bottom: 1px solid var(--line); }
   .tx tbody tr:hover { background: var(--surface-2); }
+  .tx tbody tr.later, .tx tbody tr.later:hover { background: var(--warn-soft); }
   .tx tbody tr.sel { background: var(--accent-soft); }
   .tx tbody tr:last-child { border-bottom: 0; }
   .tx tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

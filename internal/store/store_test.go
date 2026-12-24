@@ -596,7 +596,7 @@ func TestBalanceAfterInList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[int64]int64{inc: 1_000_000, exp: 950_000, trf: 750_000, cash: 170_000}
+	want := map[int64]int64{inc: 1_000_000, exp: 950_000, trf: 950_000, cash: 920_000}
 	for _, x := range list {
 		if x.BalanceAfter == nil || *x.BalanceAfter != want[x.ID] {
 			t.Fatalf("saldo setelah tx %d (%s %d): %v, harapan %d", x.ID, x.Type, x.Amount, x.BalanceAfter, want[x.ID])
@@ -611,6 +611,40 @@ func TestBalanceAfterInList(t *testing.T) {
 	for _, x := range only {
 		if *x.BalanceAfter != wantTunai[x.ID] {
 			t.Fatalf("filter akun: tx %d saldo %d, harapan %d", x.ID, *x.BalanceAfter, wantTunai[x.ID])
+		}
+	}
+	// baris terbaru harus selalu sama dengan halaman Akun & Saldo: ada saldo awal,
+	// kartu kredit (tidak dihitung), transfer antar buku, dan tanggal masa depan
+	if _, err := s.CreateAccount(ctx, Account{Name: "Celengan", Type: "saving", OpeningBalance: 75_000}); err != nil {
+		t.Fatal(err)
+	}
+	cc, err := s.CreateAccount(ctx, Account{Name: "Kartu", Type: "credit", OpeningBalance: -40_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.CreateAccount(WithLedger(ctx, 2), Account{Name: "Bank Lain", Type: "bank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk(Transaction{Type: "expense", Amount: 10_000, AccountID: cc.ID, CategoryID: &makan, Date: d1})
+	mk(Transaction{Type: "transfer", Amount: 100_000, AccountID: bca, ToAccountID: &other.ID, Date: d1})
+	mk(Transaction{Type: "expense", Amount: 252_276, AccountID: bca, CategoryID: &makan, Date: s.Today().AddDate(0, 0, 40).Format("2006-01-02")})
+	for _, c := range []context.Context{ctx, WithLedger(ctx, 2)} {
+		accs, err := s.ListAccounts(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var total int64
+		for _, a := range accs {
+			if !a.Archived && a.Type != "credit" {
+				total += a.Balance
+			}
+			if l, _ := s.ListTransactions(c, TxFilter{AccountID: a.ID}); len(l) > 0 && *l[0].BalanceAfter != a.Balance {
+				t.Fatalf("%s: baris terbaru %d, saldo akun %d", a.Name, *l[0].BalanceAfter, a.Balance)
+			}
+		}
+		if l, _ := s.ListTransactions(c, TxFilter{}); len(l) == 0 || *l[0].BalanceAfter != total {
+			t.Fatalf("baris terbaru tidak sama dengan total saldo %d", total)
 		}
 	}
 }
