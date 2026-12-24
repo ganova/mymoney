@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Account } from '../lib/types';
+  import type { Account, Transaction } from '../lib/types';
   import { app, changed, toast, toastError } from '../lib/state.svelte';
   import { api } from '../lib/api';
   import { back, go } from '../lib/router.svelte';
-  import { rp } from '../lib/format';
+  import { rp, addDays, shortDate } from '../lib/format';
   import Icon from '../components/Icon.svelte';
   import Sheet from '../components/Sheet.svelte';
   import AmountField from '../components/AmountField.svelte';
@@ -22,6 +22,26 @@
   const active = $derived(app.accounts.filter((a) => !a.archived));
   const archived = $derived(app.accounts.filter((a) => a.archived));
   const total = $derived(active.filter((a) => a.type !== 'credit').reduce((s, a) => s + a.balance, 0));
+
+  // Transaksi bertanggal setelah hari ini sudah ikut dihitung di saldo akun,
+  // tetapi tidak tampil di daftar periode berjalan — sering karena salah tanggal.
+  let future = $state<Transaction[]>([]);
+  const tomorrow = $derived(addDays(app.today, 1));
+  $effect(() => {
+    app.dataVersion;
+    const from = tomorrow;
+    api.get<Transaction[]>(`/transactions?from=${from}&limit=500`).then((r) => (future = r)).catch(() => (future = []));
+  });
+  const futureImpact = $derived.by(() => {
+    const m = new Map<number, number>();
+    const add = (id: number | null | undefined, v: number) => id && m.set(id, (m.get(id) ?? 0) + v);
+    for (const t of future) {
+      if (t.type === 'income' || t.type === 'adjust') add(t.account_id, t.amount);
+      else add(t.account_id, -t.amount);
+      if (t.type === 'transfer') add(t.to_account_id, t.amount);
+    }
+    return [...m.entries()].filter(([, v]) => v !== 0).map(([id, v]) => ({ acc: app.accounts.find((a) => a.id === id), v })).filter((x) => x.acc);
+  });
 
   function open(a?: Account) {
     edit = a ? { ...a, opening_balance: Math.abs(a.opening_balance) } : { name: '', type: 'bank', icon: '🏦', opening_balance: 0, aliases: '', archived: false };
@@ -79,6 +99,18 @@
   </header>
   <h1 class="title">Akun & Saldo</h1>
   <div class="card total"><div class="small">Total saldo (tanpa kartu kredit)</div><div class="big num">{rp(total)}</div></div>
+
+  {#if future.length}
+    <div class="alert warn fut">
+      <span>📅</span>
+      <div class="grow small">
+        <strong>{future.length} transaksi bertanggal setelah hari ini</strong> (paling jauh {shortDate(future[0].date)}) sudah ikut dihitung di saldo:
+        {#each futureImpact as x, i (x.acc!.id)}{i ? ', ' : ' '}<span class="num">{x.acc!.name} {x.v > 0 ? '+' : '−'}{rp(Math.abs(x.v))}</span>{/each}.
+        Bila tanggalnya keliru, perbaiki agar saldo sesuai bank.
+      </div>
+      <button class="btn sm" onclick={() => go('/tx', { from: tomorrow })}>Lihat</button>
+    </div>
+  {/if}
 
   <div class="list">
     {#each active as a (a.id)}
@@ -164,6 +196,8 @@
 </Sheet>
 
 <style>
+  .fut { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); color: var(--text); }
+  .fut .btn { flex: none; }
   .title { font-size: 28px; font-weight: 750; margin-top: -8px; }
   .total { background: var(--accent); color: #fff; }
   .total .big { font-size: 30px; font-weight: 750; }

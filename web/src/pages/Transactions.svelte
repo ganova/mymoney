@@ -14,7 +14,9 @@
   let type = $state('');
   let accountId = $state(Number(route.query.account) || 0);
   let categoryId = $state(Number(route.query.category) || 0);
-  let allTime = $state(!!route.query.q);
+  // ?from=YYYY-MM-DD: tampilkan transaksi mulai tanggal itu (lintas periode)
+  let fromDate = $state(route.query.from ?? '');
+  let allTime = $state(!!route.query.q || !!route.query.from);
   let list = $state<Transaction[]>([]);
   let loading = $state(true);
   // svelte-ignore state_referenced_locally
@@ -37,6 +39,7 @@
     app.dataVersion;
     const params = {
       period: allTime ? undefined : periodKey,
+      from: allTime && fromDate ? fromDate : undefined,
       q: debounced,
       type,
       account: accountId,
@@ -207,6 +210,10 @@
   {/if}
 
   </div>
+
+  {#if fromDate && allTime}
+    <div class="chips"><button class="chip on" onclick={() => (fromDate = '')}>Mulai {fromDate} ✕</button></div>
+  {/if}
 
   {#if accountId || categoryId}
     <div class="chips mob-only">
