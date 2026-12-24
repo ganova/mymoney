@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { APIToken, Rule, Settings } from '../lib/types';
-  import { app, acc, cat, activeAccounts, changed, loadBootstrap, toast, toastError } from '../lib/state.svelte';
+  import { app, acc, cat, activeAccounts, changed, loadBootstrap, toast, toastError, totalBalance } from '../lib/state.svelte';
   import { api } from '../lib/api';
   import { back } from '../lib/router.svelte';
   import { rp } from '../lib/format';
@@ -368,7 +368,7 @@
     </div>
   {/if}
 
-  <p class="tiny muted center">MyMoney {app.version} · total saldo {rp(app.accounts.reduce((x, a) => x + (a.archived || a.type === 'credit' ? 0 : a.balance), 0))}</p>
+  <p class="tiny muted center">MyMoney {app.version} · total saldo {rp(totalBalance())}</p>
 </div>
 
 <style>

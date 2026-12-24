@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Transaction, Draft } from '../lib/types';
-  import { app, ledgerName, activeAccounts, activeCategories, changed, toast, toastError, haptic } from '../lib/state.svelte';
+  import { app, acc, isExcluded, ledgerName, activeAccounts, activeCategories, changed, toast, toastError, haptic } from '../lib/state.svelte';
   import { api } from '../lib/api';
   import { addDays } from '../lib/format';
   import AmountField from './AmountField.svelte';
@@ -243,7 +243,9 @@
     <input class="input" bind:value={f.note} placeholder="Tambahan info" />
   </label>
 
-  {#if mode === 'api' && (f.type === 'expense' || f.type === 'income')}
+  {#if mode === 'api' && isExcluded({ type: f.type, account_id: f.account_id })}
+    <div class="small muted">🚫 Akun {acc(f.account_id)?.name} dikecualikan, jadi transaksi ini tidak dihitung di budget dan laporan.</div>
+  {:else if mode === 'api' && (f.type === 'expense' || f.type === 'income')}
     <label class="row between excl">
       <span class="grow">
         <span class="bold small">Jangan hitung di laporan</span><br />

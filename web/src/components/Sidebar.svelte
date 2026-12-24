@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, ui, switchLedger, openTx, setDock } from '../lib/state.svelte';
+  import { app, ui, totalBalance, switchLedger, openTx, setDock } from '../lib/state.svelte';
   import { route, go } from '../lib/router.svelte';
   import { rp } from '../lib/format';
   import Icon from './Icon.svelte';
@@ -32,7 +32,7 @@
       ],
     },
   ];
-  const total = $derived(app.accounts.filter((a) => !a.archived && a.type !== 'credit').reduce((s, a) => s + a.balance, 0));
+  const total = $derived(totalBalance());
 </script>
 
 <aside class="side" aria-label="Navigasi">

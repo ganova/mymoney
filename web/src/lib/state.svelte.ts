@@ -180,6 +180,16 @@ export function acc(id: number | null | undefined): Account | undefined {
   return id ? app.accounts.find((a) => a.id === id) : undefined;
 }
 
+/** Total saldo: semua akun aktif, tanpa kartu kredit dan akun yang dikecualikan. */
+export function totalBalance(): number {
+  return app.accounts.reduce((s, a) => (a.archived || a.excluded || a.type === 'credit' ? s : s + a.balance), 0);
+}
+
+/** Pengeluaran/pemasukan yang tidak dihitung: ditandai sendiri atau akunnya dikecualikan. */
+export function isExcluded(t: Pick<Transaction, 'type' | 'excluded' | 'account_id'>): boolean {
+  return (t.type === 'expense' || t.type === 'income') && (!!t.excluded || !!acc(t.account_id)?.excluded);
+}
+
 export function cat(id: number | null | undefined): Category | undefined {
   return id ? app.categories.find((c) => c.id === id) : undefined;
 }

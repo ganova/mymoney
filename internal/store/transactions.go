@@ -42,6 +42,10 @@ type Transaction struct {
 	BalanceAfter *int64 `json:"balance_after,omitempty"`
 }
 
+// counted menyaring transaksi yang masuk hitungan: tidak ditandai sendiri dan
+// akunnya tidak dikecualikan. Wajib dipakai semua query total/budget/laporan.
+const counted = `excluded = 0 AND account_id NOT IN (SELECT id FROM accounts WHERE excluded = 1)`
+
 const txCols = `id, date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw, excluded, created_at`
 
 func scanTx(sc interface{ Scan(...any) error }) (Transaction, error) {
@@ -389,12 +393,12 @@ func sameInt(a, b *int64) bool {
 
 // runningBalanceSQL menghitung saldo berjalan setelah setiap transaksi (urut
 // tanggal, lalu id) dengan aturan yang sama seperti saldo akun. Cakupannya satu
-// akun, atau semua akun aktif non-kartu-kredit di satu buku — sama dengan "Total
+// akun, atau semua akun aktif non-kartu-kredit yang tidak dikecualikan di satu buku — sama dengan "Total
 // saldo" di halaman Akun, sehingga baris terakhir selalu cocok dengan halaman itu.
 // Parameter: id akun, 1 bila semua akun, id buku.
 const runningBalanceSQL = `WITH scope AS MATERIALIZED (
   SELECT id, opening_balance FROM accounts
-  WHERE id = ? OR (? = 1 AND ledger_id = ? AND archived = 0 AND type != 'credit')
+  WHERE id = ? OR (? = 1 AND ledger_id = ? AND archived = 0 AND excluded = 0 AND type != 'credit')
 ), run AS MATERIALIZED (
   SELECT x.id AS rid, (SELECT COALESCE(SUM(opening_balance), 0) FROM scope) + SUM(
     CASE WHEN x.account_id IN (SELECT id FROM scope) THEN

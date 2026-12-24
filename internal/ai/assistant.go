@@ -266,11 +266,12 @@ func (s *Service) runTool(ctx context.Context, c *Context, name, raw string) (st
 				acc += " → " + c.accName(*t.ToAccountID)
 			}
 			mark := ""
-			if t.Excluded {
+			skip := t.Excluded || c.accByID[t.AccountID].Excluded
+			if skip && (t.Type == "expense" || t.Type == "income") {
 				mark = " | (tidak dihitung di laporan)"
 			}
 			fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s%s\n", t.Date, t.Type, money.Format(t.Amount), t.Description, c.catName(t.CategoryID), acc, mark)
-			if t.Type == "expense" && !t.Excluded {
+			if t.Type == "expense" && !skip {
 				total += t.Amount
 			}
 		}
@@ -289,8 +290,13 @@ func (s *Service) runTool(ctx context.Context, c *Context, name, raw string) (st
 			if a.Archived {
 				continue
 			}
-			net += a.Balance
-			fmt.Fprintf(&b, "- %s (%s): %s\n", a.Name, accountTypeName[a.Type], money.Format(a.Balance))
+			mark := ""
+			if a.Excluded {
+				mark = " (dikecualikan, tidak masuk total)"
+			} else {
+				net += a.Balance
+			}
+			fmt.Fprintf(&b, "- %s (%s): %s%s\n", a.Name, accountTypeName[a.Type], money.Format(a.Balance), mark)
 		}
 		var owed int64
 		if len(debts) > 0 {

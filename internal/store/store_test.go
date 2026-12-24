@@ -707,3 +707,58 @@ func TestExcludedTransactions(t *testing.T) {
 		t.Fatalf("transfer tidak perlu tanda: %+v %v", x, err)
 	}
 }
+
+// Akun yang dikecualikan: saldonya sendiri tetap benar, tetapi tidak masuk total
+// saldo dan transaksinya tidak masuk pengeluaran, budget, jatah, dan laporan.
+func TestExcludedAccount(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	bca, makan := idOf(t, s, "BCA"), idOf(t, s, "Makan & Minum")
+	jago, err := s.CreateAccount(ctx, Account{Name: "Jago", Type: "bank", OpeningBalance: 900_000, Excluded: true})
+	if err != nil || !jago.Excluded {
+		t.Fatalf("%+v %v", jago, err)
+	}
+	p := period.For(s.Today(), 28)
+	if _, err := s.UpsertBudget(ctx, Budget{Period: p.Key, CategoryID: makan, Amount: 1_000_000}); err != nil {
+		t.Fatal(err)
+	}
+	day := s.Today().Format("2006-01-02")
+	if _, err := s.CreateTransactions(ctx, []Transaction{
+		{Date: day, Type: "expense", Amount: 25_000, AccountID: bca, CategoryID: &makan, Description: "makan"},
+		{Date: day, Type: "transfer", Amount: 100_000, AccountID: bca, ToAccountID: &jago.ID},
+		{Date: day, Type: "income", Amount: 50_000, AccountID: jago.ID, Description: "bunga"},
+		{Date: day, Type: "expense", Amount: 300_000, AccountID: jago.ID, CategoryID: &makan, Description: "dari jago"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(expense, income, total int64) {
+		t.Helper()
+		d, err := s.Dashboard(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Report(ctx, p, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Expense != expense || d.Income != income || d.Budgets[0].Actual != expense || d.Weekly.Spent != expense || r.Expense != expense || r.ByCategory[0].Total != expense {
+			t.Fatalf("harus %d/%d: %+v", expense, income, d)
+		}
+		l, err := s.ListTransactions(ctx, TxFilter{})
+		if err != nil || d.TotalBalance != total || *l[0].BalanceAfter != total {
+			t.Fatalf("total %d, baris terbaru %d, harapan %d (%v)", d.TotalBalance, *l[0].BalanceAfter, total, err)
+		}
+		if a, _ := s.GetAccount(ctx, jago.ID); a.Balance != 750_000 {
+			t.Fatalf("saldo akun sendiri: %d", a.Balance)
+		}
+		if l, _ := s.ListTransactions(ctx, TxFilter{AccountID: jago.ID}); *l[0].BalanceAfter != 750_000 {
+			t.Fatalf("saldo berjalan akun: %d", *l[0].BalanceAfter)
+		}
+	}
+	check(25_000, 0, -125_000)
+	jago.Excluded = false
+	if _, err := s.UpdateAccount(ctx, jago); err != nil {
+		t.Fatal(err)
+	}
+	check(325_000, 50_000, 625_000)
+}

@@ -186,6 +186,9 @@ func (c *Context) Describe() string {
 		if a.ID == c.Settings.DefaultAccountID {
 			def = " [AKUN DEFAULT]"
 		}
+		if a.Excluded {
+			def += " [DIKECUALIKAN: tidak masuk total saldo, budget, dan laporan]"
+		}
 		fmt.Fprintf(&b, "- id=%d %s (%s)%s; saldo %s; kata kunci: %s\n", a.ID, a.Name, accountTypeName[a.Type], def, money.Format(a.Balance), a.Aliases)
 	}
 

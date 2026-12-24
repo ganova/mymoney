@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Transaction, PeriodInfo } from '../lib/types';
-  import { app, ui, activeAccounts, activeCategories, acc, anyAccount, cat, source, changed, openTx, toast, toastError } from '../lib/state.svelte';
+  import { app, ui, activeAccounts, activeCategories, acc, anyAccount, cat, isExcluded, totalBalance, source, changed, openTx, toast, toastError } from '../lib/state.svelte';
   import { api, qs } from '../lib/api';
   import { route } from '../lib/router.svelte';
   import { rp, addDays, dayLabel, shortDate } from '../lib/format';
@@ -65,15 +65,15 @@
         out.push(g);
       }
       g.items.push(t);
-      if (t.excluded) continue;
+      if (isExcluded(t)) continue;
       if (t.type === 'expense') g.out += t.amount;
       if (t.type === 'income') g.in += t.amount;
     }
     return out;
   });
-  const totalOut = $derived(list.reduce((s, t) => (t.type === 'expense' && !t.excluded ? s + t.amount : s), 0));
-  const totalIn = $derived(list.reduce((s, t) => (t.type === 'income' && !t.excluded ? s + t.amount : s), 0));
-  const excluded = $derived(list.filter((t) => t.excluded));
+  const totalOut = $derived(list.reduce((s, t) => (t.type === 'expense' && !isExcluded(t) ? s + t.amount : s), 0));
+  const totalIn = $derived(list.reduce((s, t) => (t.type === 'income' && !isExcluded(t) ? s + t.amount : s), 0));
+  const excluded = $derived(list.filter(isExcluded));
   const filterCount = $derived((accountId ? 1 : 0) + (categoryId ? 1 : 0) + (allTime ? 1 : 0));
 
   // ---- tampilan tabel (desktop): urutkan, pilih banyak, aksi massal ----
@@ -174,7 +174,7 @@
   const balanceNow = $derived(
     accountId
       ? (acc(accountId)?.balance ?? 0)
-      : app.accounts.filter((a) => !a.archived && a.type !== 'credit').reduce((s, a) => s + a.balance, 0),
+      : totalBalance(),
   );
   // transaksi setelah periode yang tampil ikut dihitung di saldo sekarang
   let later = $state<Transaction[]>([]);
@@ -273,7 +273,7 @@
   </div>
 
   {#if excluded.length}
-    <div class="tiny muted excl-note">{excluded.length} transaksi tidak dihitung di Masuk/Keluar, budget, dan laporan (saldo tetap berubah).</div>
+    <div class="tiny muted excl-note">{excluded.length} transaksi tidak dihitung di Masuk/Keluar, budget, dan laporan (saldo akunnya tetap berubah).</div>
   {/if}
 
   <div class:dim={loading}>
@@ -294,7 +294,7 @@
               <th><button onclick={() => sortBy('category')}>Kategori{arrow('category')}</button></th>
               <th><button onclick={() => sortBy('account')}>Akun{arrow('account')}</button></th>
               <th class="r"><button onclick={() => sortBy('amount')}>Nominal{arrow('amount')}</button></th>
-              <th class="r" title={accountId ? 'Saldo akun ini tepat setelah transaksi' : 'Total saldo semua akun (tanpa kartu kredit) tepat setelah transaksi'}>{accountId ? `Saldo ${acc(accountId)?.name ?? ''}` : 'Total saldo'}</th>
+              <th class="r" title={accountId ? 'Saldo akun ini tepat setelah transaksi' : 'Total saldo semua akun (tanpa kartu kredit dan akun yang dikecualikan) tepat setelah transaksi'}>{accountId ? `Saldo ${acc(accountId)?.name ?? ''}` : 'Total saldo'}</th>
             </tr>
           </thead>
           <tbody>
@@ -318,12 +318,12 @@
                 <td class="ds">
                   <span class="em">{t.type === 'transfer' ? '🔁' : t.type === 'adjust' ? '⚖️' : (c?.icon ?? (t.type === 'income' ? '💵' : '🧾'))}</span>
                   <span class="grow ellipsis"><b>{t.description || c?.name || 'Transaksi'}</b>{#if t.note}<span class="muted">&nbsp;— {t.note}</span>{/if}</span>
-                  {#if t.excluded}<span class="badge" title="Tidak dihitung di laporan" aria-label="Tidak dihitung di laporan">🚫</span>{/if}
+                  {#if isExcluded(t)}<span class="badge" title="Tidak dihitung di laporan" aria-label="Tidak dihitung di laporan">🚫</span>{/if}
                   {#if t.source && t.source !== 'manual'}<span class="badge">{t.source === 'ai_text' ? 'AI' : t.source === 'ai_image' ? 'scan' : t.source === 'import' ? 'impor' : t.source === 'shortcut' ? 'siri' : t.source === 'email' ? 'email' : t.source}</span>{/if}
                 </td>
                 <td class="ellipsis">{#if t.type === 'transfer'}<span class="muted">Transfer</span>{:else if t.type === 'adjust'}<span class="muted">Penyesuaian</span>{:else}{c?.name ?? '—'}{#if s}<span class="muted">&nbsp;· {s.name}</span>{/if}{/if}</td>
                 <td class="ellipsis">{acc(t.account_id)?.name ?? '?'}{#if t.type === 'transfer'}<span class="muted">&nbsp;→ {anyAccount(t.to_account_id)?.name ?? '?'}</span>{/if}</td>
-                <td class="r num am" class:good={v > 0 && !t.excluded} class:muted={v === 0 || t.excluded}>{v > 0 ? '+' : v < 0 ? '−' : ''}{rp(Math.abs(t.amount))}</td>
+                <td class="r num am" class:good={v > 0 && !isExcluded(t)} class:muted={v === 0 || isExcluded(t)}>{v > 0 ? '+' : v < 0 ? '−' : ''}{rp(Math.abs(t.amount))}</td>
                 <td class="r num bal" class:bad={(t.balance_after ?? 0) < 0}>{t.balance_after === undefined ? '' : rp(t.balance_after)}</td>
               </tr>
             {/each}

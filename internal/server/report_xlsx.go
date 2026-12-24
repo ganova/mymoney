@@ -99,8 +99,9 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 	srcs, _ := s.store.ListIncomeSources(ctx)
 	debts, _ := s.store.ListDebts(ctx)
 	accName, catName, catGroup, srcName := map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{}
+	skipAcc := map[int64]bool{}
 	for _, a := range accs {
-		accName[a.ID] = a.Name
+		accName[a.ID], skipAcc[a.ID] = a.Name, a.Excluded
 	}
 	for _, c := range cats {
 		catName[c.ID], catGroup[c.ID] = c.Name, c.Group
@@ -210,7 +211,11 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 		var rows [][]any
 		for _, a := range accs {
 			if !a.Archived {
-				rows = append(rows, []any{a.Name, a.Balance})
+				name := a.Name
+				if a.Excluded {
+					name += " (dikecualikan)"
+				}
+				rows = append(rows, []any{name, a.Balance})
 			}
 		}
 		row = table(sum, row, "Saldo akun (saat laporan dibuat)", []any{"Akun", "Saldo"}, rows, 2)
@@ -316,7 +321,7 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 		for i := len(txs) - 1; i >= 0; i-- { // urut tanggal naik
 			t := txs[i]
 			rows = append(rows, []any{t.Date, typeName[t.Type], t.Amount, t.Description, nameOf(t.CategoryID, catName, ""), accName[t.AccountID],
-				nameOf(t.ToAccountID, accName, ""), nameOf(t.IncomeSourceID, srcName, ""), t.Note, t.Source, countedLabel(t)})
+				nameOf(t.ToAccountID, accName, ""), nameOf(t.IncomeSourceID, srcName, ""), t.Note, t.Source, countedLabel(t, skipAcc)})
 		}
 		table(sh, 1, "", []any{"Tanggal", "Jenis", "Nominal", "Deskripsi", "Kategori", "Akun", "Akun tujuan", "Sumber pemasukan", "Catatan", "Asal data", "Dihitung"}, rows, 3)
 		x.SetColWidth(sh, "A", "B", 13)
@@ -332,8 +337,9 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 }
 
 // countedLabel menjelaskan di ekspor apakah transaksi masuk hitungan laporan.
-func countedLabel(t store.Transaction) string {
-	if t.Excluded {
+// Transfer dan penyesuaian memang tidak pernah dihitung.
+func countedLabel(t store.Transaction, skipAcc map[int64]bool) string {
+	if t.Excluded || skipAcc[t.AccountID] || t.Type == "transfer" || t.Type == "adjust" {
 		return "Tidak"
 	}
 	return "Ya"

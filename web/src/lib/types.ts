@@ -22,6 +22,8 @@ export interface Account {
   opening_balance: number;
   aliases: string;
   archived: boolean;
+  /** tidak masuk total saldo; transaksinya tidak masuk budget & laporan */
+  excluded?: boolean;
   sort: number;
   ledger_id: number;
   balance: number;

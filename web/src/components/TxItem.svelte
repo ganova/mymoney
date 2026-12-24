@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Transaction } from '../lib/types';
-  import { acc, anyAccount, cat, debt, source } from '../lib/state.svelte';
+  import { acc, anyAccount, cat, isExcluded, debt, source } from '../lib/state.svelte';
   import { rp, shortDate } from '../lib/format';
 
   let { tx, onclick, showDate = false }: { tx: Transaction; onclick?: () => void; showDate?: boolean } = $props();
 
+  const excluded = $derived(isExcluded(tx));
   const c = $derived(cat(tx.category_id));
   const a = $derived(acc(tx.account_id));
   const to = $derived(anyAccount(tx.to_account_id));
@@ -20,7 +21,7 @@
       if (a) parts.push(a.name);
     }
     if (d) parts.push(d.name);
-    if (tx.excluded) parts.push('tidak dihitung');
+    if (excluded) parts.push('tidak dihitung');
     if (showDate) parts.unshift(shortDate(tx.date));
     return parts.join(' · ');
   });
@@ -33,7 +34,7 @@
     <div class="ellipsis desc">{tx.description || c?.name || 'Transaksi'}</div>
     <div class="ellipsis small muted">{sub}</div>
   </div>
-  <div class="amt num" class:inc={tx.type === 'income' && !tx.excluded} class:trf={tx.type === 'transfer' || tx.type === 'adjust' || tx.excluded}>
+  <div class="amt num" class:inc={tx.type === 'income' && !excluded} class:trf={tx.type === 'transfer' || tx.type === 'adjust' || excluded}>
     {sign}{rp(Math.abs(tx.amount)).replace('-', '')}
   </div>
 </button>

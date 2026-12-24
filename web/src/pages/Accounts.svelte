@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Account, Transaction } from '../lib/types';
-  import { app, changed, toast, toastError } from '../lib/state.svelte';
+  import { app, totalBalance, changed, toast, toastError } from '../lib/state.svelte';
   import { api } from '../lib/api';
   import { back, go } from '../lib/router.svelte';
   import { rp, addDays, shortDate } from '../lib/format';
@@ -21,7 +21,8 @@
 
   const active = $derived(app.accounts.filter((a) => !a.archived));
   const archived = $derived(app.accounts.filter((a) => a.archived));
-  const total = $derived(active.filter((a) => a.type !== 'credit').reduce((s, a) => s + a.balance, 0));
+  const skipped = $derived(active.filter((a) => a.excluded));
+  const total = $derived(totalBalance());
 
   // Transaksi bertanggal setelah hari ini sudah ikut dihitung di saldo akun,
   // tetapi tidak tampil di daftar periode berjalan — sering karena salah tanggal.
@@ -44,7 +45,7 @@
   });
 
   function open(a?: Account) {
-    edit = a ? { ...a, opening_balance: Math.abs(a.opening_balance) } : { name: '', type: 'bank', icon: '🏦', opening_balance: 0, aliases: '', archived: false };
+    edit = a ? { ...a, opening_balance: Math.abs(a.opening_balance) } : { name: '', type: 'bank', icon: '🏦', opening_balance: 0, aliases: '', archived: false, excluded: false };
     negative = (a?.opening_balance ?? 0) < 0;
   }
 
@@ -98,7 +99,7 @@
     <button class="btn sm primary" onclick={() => open()}><Icon name="plus" size={18} /> Akun</button>
   </header>
   <h1 class="title">Akun & Saldo</h1>
-  <div class="card total"><div class="small">Total saldo (tanpa kartu kredit)</div><div class="big num">{rp(total)}</div></div>
+  <div class="card total"><div class="small">Total saldo (tanpa kartu kredit)</div><div class="big num">{rp(total)}</div>{#if skipped.length}<div class="tiny">Tidak termasuk {skipped.map((a) => a.name).join(', ')}</div>{/if}</div>
 
   {#if future.length}
     <div class="alert warn fut">
@@ -117,11 +118,11 @@
       <div class="list-item">
         <button class="bubble" onclick={() => open(a)}>{a.icon}</button>
         <button class="grow left" onclick={() => open(a)}>
-          <div class="bold">{a.name}</div>
+          <div class="bold">{a.name}{#if a.excluded}<span class="badge skip">🚫 tidak dihitung</span>{/if}</div>
           <div class="small muted">{typeName[a.type]} · {a.tx_count} transaksi</div>
         </button>
         <div class="right">
-          <div class="bold num" class:bad={a.balance < 0}>{rp(a.balance)}</div>
+          <div class="bold num" class:bad={a.balance < 0} class:muted={a.excluded}>{rp(a.balance)}</div>
           <button class="link tiny" onclick={() => (rec = { acc: a, balance: a.balance })}>Sesuaikan</button>
         </div>
       </div>
@@ -168,6 +169,10 @@
         <span>Kata kunci untuk AI (pisahkan koma)</span>
         <input class="input" bind:value={edit.aliases} placeholder="bca, debit, qris, mybca" />
       </label>
+      <label class="row between card tight">
+        <span class="grow">Jangan hitung akun ini<br /><span class="tiny muted">Tetap tampil, tapi saldonya tidak masuk total dan transaksinya tidak masuk budget, jatah, dan laporan.</span></span>
+        <span class="toggle"><input type="checkbox" bind:checked={edit.excluded} /><span></span></span>
+      </label>
       {#if edit.id}
         <label class="row between card tight">
           <span>Arsipkan (sembunyikan)</span>
@@ -204,6 +209,7 @@
   .left { text-align: left; }
   .right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
   .emoji { width: 60px; text-align: center; font-size: 22px; flex: none; }
-  .tight { padding: 12px 14px; }
+  .skip { margin-left: 6px; }
+  .tight { padding: 12px 14px; gap: 12px; }
   @media (min-width: 1024px) { .total .big { font-size: 22px; line-height: 1.25; } }
 </style>

@@ -586,8 +586,9 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	accs, _ := s.store.ListAccounts(ctx)
 	cats, _ := s.store.ListCategories(ctx)
 	accName, catName := map[int64]string{}, map[int64]string{}
+	skipAcc := map[int64]bool{}
 	for _, a := range accs {
-		accName[a.ID] = a.Name
+		accName[a.ID], skipAcc[a.ID] = a.Name, a.Excluded
 	}
 	for _, c := range cats {
 		catName[c.ID] = c.Name
@@ -602,7 +603,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		if t.ToAccountID != nil {
 			to = accName[*t.ToAccountID]
 		}
-		return []any{t.Date, typeName[t.Type], t.Amount, t.Description, cat, accName[t.AccountID], to, t.Note, t.Source, countedLabel(t)}
+		return []any{t.Date, typeName[t.Type], t.Amount, t.Description, cat, accName[t.AccountID], to, t.Note, t.Source, countedLabel(t, skipAcc)}
 	}
 	name := "mymoney-" + p.Key
 	if r.URL.Query().Get("all") == "1" {

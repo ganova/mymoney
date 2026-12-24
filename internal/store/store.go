@@ -284,6 +284,8 @@ UPDATE categories SET name = 'Pemasukan Freelance Lain' WHERE ledger_id = 2 AND 
 );`,
 	// v8: transaksi yang tidak dihitung di laporan/budget (saldo tetap berubah)
 	`ALTER TABLE transactions ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0;`,
+	// v9: akun yang tidak dihitung (di luar total saldo, budget, dan laporan)
+	`ALTER TABLE accounts ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

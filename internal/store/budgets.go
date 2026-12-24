@@ -33,7 +33,7 @@ func (s *Store) ListBudgets(ctx context.Context, p period.Period) ([]Budget, err
 	rows, err := s.DB.QueryContext(ctx, `
 SELECT b.id, b.period, b.category_id, b.amount, b.due_day, b.mandatory, b.account_id, b.note, c.kind,
   COALESCE((SELECT SUM(t.amount) FROM transactions t
-            WHERE t.ledger_id = b.ledger_id AND t.category_id = b.category_id AND t.type = c.kind AND t.excluded = 0 AND t.date BETWEEN ? AND ?), 0)
+            WHERE t.ledger_id = b.ledger_id AND t.category_id = b.category_id AND t.type = c.kind AND `+counted+` AND t.date BETWEEN ? AND ?), 0)
 FROM budgets b JOIN categories c ON c.id = b.category_id
 WHERE b.period = ? AND b.ledger_id = ?
 ORDER BY c.kind DESC, c.sort, c.id`, p.StartStr(), p.EndStr(), p.Key, LedgerID(ctx))

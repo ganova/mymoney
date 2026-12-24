@@ -18,16 +18,19 @@ type Account struct {
 	Aliases        string `json:"aliases"`
 	LedgerID       int64  `json:"ledger_id"`
 	Archived       bool   `json:"archived"`
-	Sort           int    `json:"sort"`
-	Balance        int64  `json:"balance"`
-	TxCount        int64  `json:"tx_count"`
+	// Excluded: akun tetap tampil dan saldonya tetap dihitung sendiri, tetapi
+	// tidak masuk total saldo, dan transaksinya tidak masuk budget/laporan.
+	Excluded bool  `json:"excluded"`
+	Sort     int   `json:"sort"`
+	Balance  int64 `json:"balance"`
+	TxCount  int64 `json:"tx_count"`
 }
 
 var accountTypes = map[string]bool{"bank": true, "cash": true, "ewallet": true, "credit": true, "saving": true, "other": true}
 
 // balanceSQL menghitung saldo setiap akun dari seluruh transaksi.
 const balanceSQL = `
-SELECT a.id, a.name, a.type, a.icon, a.color, a.opening_balance, a.aliases, a.archived, a.sort, a.ledger_id,
+SELECT a.id, a.name, a.type, a.icon, a.color, a.opening_balance, a.aliases, a.archived, a.excluded, a.sort, a.ledger_id,
   a.opening_balance
   + COALESCE((SELECT SUM(CASE t.type WHEN 'income' THEN t.amount WHEN 'adjust' THEN t.amount ELSE -t.amount END)
               FROM transactions t WHERE t.account_id = a.id), 0)
@@ -37,7 +40,7 @@ FROM accounts a`
 
 func scanAccount(sc interface{ Scan(...any) error }) (Account, error) {
 	var a Account
-	err := sc.Scan(&a.ID, &a.Name, &a.Type, &a.Icon, &a.Color, &a.OpeningBalance, &a.Aliases, &a.Archived, &a.Sort, &a.LedgerID, &a.Balance, &a.TxCount)
+	err := sc.Scan(&a.ID, &a.Name, &a.Type, &a.Icon, &a.Color, &a.OpeningBalance, &a.Aliases, &a.Archived, &a.Excluded, &a.Sort, &a.LedgerID, &a.Balance, &a.TxCount)
 	return a, err
 }
 
@@ -91,8 +94,8 @@ func (s *Store) CreateAccount(ctx context.Context, a Account) (Account, error) {
 	if a.Sort == 0 {
 		s.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort),0)+1 FROM accounts`).Scan(&a.Sort)
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO accounts (name, type, icon, color, opening_balance, aliases, archived, sort, ledger_id) VALUES (?,?,?,?,?,?,?,?,?)`,
-		a.Name, a.Type, a.Icon, a.Color, a.OpeningBalance, a.Aliases, a.Archived, a.Sort, LedgerID(ctx))
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO accounts (name, type, icon, color, opening_balance, aliases, archived, excluded, sort, ledger_id) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		a.Name, a.Type, a.Icon, a.Color, a.OpeningBalance, a.Aliases, a.Archived, a.Excluded, a.Sort, LedgerID(ctx))
 	if err != nil {
 		return a, err
 	}
@@ -105,8 +108,8 @@ func (s *Store) UpdateAccount(ctx context.Context, a Account) (Account, error) {
 	if err := a.normalize(); err != nil {
 		return a, err
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE accounts SET name=?, type=?, icon=?, color=?, opening_balance=?, aliases=?, archived=?, sort=? WHERE id=?`,
-		a.Name, a.Type, a.Icon, a.Color, a.OpeningBalance, a.Aliases, a.Archived, a.Sort, a.ID)
+	res, err := s.DB.ExecContext(ctx, `UPDATE accounts SET name=?, type=?, icon=?, color=?, opening_balance=?, aliases=?, archived=?, excluded=?, sort=? WHERE id=?`,
+		a.Name, a.Type, a.Icon, a.Color, a.OpeningBalance, a.Aliases, a.Archived, a.Excluded, a.Sort, a.ID)
 	if err != nil {
 		return a, err
 	}

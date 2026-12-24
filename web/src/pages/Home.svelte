@@ -326,7 +326,7 @@
       </div>
       {#each accounts as a (a.id)}
         <button class="acc" onclick={() => go('/tx', { account: a.id })}>
-          <div class="tiny muted ellipsis">{a.icon} {a.name}</div>
+          <div class="tiny muted ellipsis">{a.icon} {a.name}{#if a.excluded}<span title="Tidak dihitung di total"> 🚫</span>{/if}</div>
           <div class="bold num" class:bad={a.balance < 0}>{rp(a.balance)}</div>
         </button>
       {/each}
@@ -386,7 +386,7 @@
     <div class="acclist">
       {#each filled as a (a.id)}
         <button class="accrow" onclick={() => go('/tx', { account: a.id })}>
-          <span class="ic">{a.icon}</span><span class="grow ellipsis">{a.name}</span>
+          <span class="ic">{a.icon}</span><span class="grow ellipsis">{a.name}{#if a.excluded}<span title="Tidak dihitung di total"> 🚫</span>{/if}</span>
           <span class="num bold" class:bad={a.balance < 0}>{rp(a.balance)}</span>
         </button>
       {/each}
