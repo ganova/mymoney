@@ -182,13 +182,14 @@
   .kpis .bold { font-size: 14px; white-space: nowrap; letter-spacing: -0.01em; }
   @container page (min-width: 760px) {
     /* kolom ala masonry: kartu mengisi kolom tanpa celah kosong */
-    .rep { display: block; columns: 2; column-gap: 16px; }
-    .rep > :global(*) { column-span: all; margin-bottom: 16px; }
+    .rep { display: block; columns: 2; column-gap: 12px; }
+    .rep > :global(*) { column-span: all; margin-bottom: 12px; }
+    .rep > :global(.page-head:has(> .back:first-child)) { margin-bottom: -36px; }
     .rep > section { column-span: none; break-inside: avoid; }
     .rep > :global(.pnav) { max-width: 360px; }
-    .kpis { gap: 14px; }
-    .kpis .card { padding: 18px 20px; }
-    .kpis .bold { font-size: 24px; margin-top: 4px; }
+    .kpis { gap: 12px; }
+    .kpis .card { padding: 10px 14px; }
+    .kpis .bold { font-size: 19px; margin-top: 1px; }
   }
   @container page (min-width: 1180px) {
     .rep { columns: 3; }
@@ -200,5 +201,5 @@
   .tbl th:not(:first-child), .tbl td:not(:first-child) { text-align: right; }
   .top { gap: 10px; }
   .rank { width: 18px; color: var(--muted); font-size: 13px; text-align: right; flex: none; }
-  .ic { width: 22px; text-align: center; flex: none; }
+  .ic { min-width: 22px; white-space: nowrap; text-align: center; flex: none; }
 </style>

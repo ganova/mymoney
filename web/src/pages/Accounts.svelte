@@ -205,4 +205,5 @@
   .right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
   .emoji { width: 60px; text-align: center; font-size: 22px; flex: none; }
   .tight { padding: 12px 14px; }
+  @media (min-width: 1024px) { .total .big { font-size: 22px; line-height: 1.25; } }
 </style>

@@ -362,11 +362,15 @@
   .cam { background: var(--surface); box-shadow: var(--shadow); }
   /* panel samping desktop */
   .chat-page.docked { flex: 1; min-height: 0; max-width: none; margin: 0; overflow-y: auto; padding: 14px 16px 12px; }
-  .chat-page.docked .page-head { position: sticky; top: -14px; z-index: 2; background: var(--bg); margin: -14px -16px 8px; padding: 12px 12px 8px 16px; border-bottom: 1px solid var(--line); }
-  .chat-page.docked h1 { font-size: 20px; }
-  .chat-page.docked .bubble-msg { font-size: 15px; max-width: 92%; }
-  .chat-page.docked .welcome h2 { font-size: 19px; }
-  .composer.docked { position: static; max-width: none; margin: 0; flex: none; border-top: 1px solid var(--line); background: var(--bg); padding: 10px 12px 12px; }
+  .chat-page.docked .page-head { position: sticky; top: -14px; z-index: 2; background: var(--bg); margin: -14px -16px 8px; padding: 8px 8px 6px 16px; border-bottom: 1px solid var(--line); }
+  .chat-page.docked h1 { font-size: 16px; }
+  .chat-page.docked .bubble-msg { font-size: 14px; padding: 8px 12px; border-radius: 14px; max-width: 92%; }
+  .chat-page.docked .welcome h2 { font-size: 15px; }
+  .chat-page.docked .welcome { padding: 8px 0 0; gap: 6px; }
+  .chat-page.docked .orb { width: 40px; height: 40px; border-radius: 12px; box-shadow: none; }
+  .composer.docked { position: static; max-width: none; margin: 0; flex: none; border-top: 1px solid var(--line); background: var(--bg); padding: 8px 10px 10px; }
+  .composer.docked textarea { min-height: 38px; padding: 9px 12px; border-radius: 10px; font-size: 14px; }
+  .composer.docked .send, .composer.docked .cam { width: 38px; height: 38px; border-radius: 10px; }
   .send { width: 44px; height: 44px; border-radius: 22px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
   .send:disabled { opacity: 0.4; }
 </style>

@@ -26,4 +26,10 @@
   .val { font-weight: 650; font-size: 14px; white-space: nowrap; }
   .track { height: 6px; margin-top: 6px; margin-left: 30px; }
   .track i { display: block; height: 100%; border-radius: 3px; background: var(--series-1); min-width: 4px; }
+  @media (min-width: 1024px) {
+    .rows { gap: 8px; }
+    .lbl { font-size: 13.5px; }
+    .val { font-size: 13px; }
+    .track { height: 5px; margin-top: 3px; }
+  }
 </style>

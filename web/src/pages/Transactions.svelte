@@ -190,14 +190,14 @@
     <div class="card stack filters fade-in">
       <label class="field">
         <span>Akun</span>
-        <select class="input" bind:value={accountId}>
+        <select class="input" aria-label="Akun" bind:value={accountId}>
           <option value={0}>Semua akun</option>
           {#each activeAccounts() as a (a.id)}<option value={a.id}>{a.icon} {a.name}</option>{/each}
         </select>
       </label>
       <label class="field">
         <span>Kategori</span>
-        <select class="input" bind:value={categoryId}>
+        <select class="input" aria-label="Kategori" bind:value={categoryId}>
           <option value={0}>Semua kategori</option>
           {#each activeCategories() as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}
         </select>
@@ -325,23 +325,26 @@
 
   /* ---- desktop: bilah alat sebaris + tabel ---- */
   @container page (min-width: 760px) {
-    .tools { display: grid; grid-template-columns: minmax(260px, 320px) minmax(180px, 1fr) auto; gap: 12px; align-items: center; }
-    .tools > .filters { grid-column: 1 / -1; flex-direction: row; align-items: end; gap: 12px; padding: 12px 14px; }
+    .tools { display: grid; grid-template-columns: minmax(260px, 320px) minmax(180px, 1fr) auto; gap: 8px; align-items: center; }
+    .search input { min-height: 36px; font-size: 14px; }
+    .tools > .filters { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; padding: 0; background: none; box-shadow: none; }
     .tools > .filters > .field { flex: 1; }
-    .tools > .filters > .row { min-height: 48px; gap: 10px; white-space: nowrap; }
-    .summary { padding: 14px 20px; }
-    .summary .bold { font-size: 18px; }
+    .tools > .filters > .field > span { display: none; }
+    .tools > .filters .input { min-height: 34px; padding-block: 5px; }
+    .tools > .filters > .row { min-height: 34px; gap: 10px; white-space: nowrap; }
+    .summary { padding: 8px 14px; }
+    .summary .bold { font-size: 15px; }
   }
   .tablewrap { overflow: hidden; }
-  table.tx { width: 100%; border-collapse: collapse; font-size: 14.5px; table-layout: fixed; }
-  .tx th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 1; }
+  table.tx { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+  .tx th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 1; }
   .tx th button { font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
   .tx th button:hover { color: var(--text); }
-  .tx td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  .tx tbody tr { cursor: pointer; }
+  .tx td { padding: 5px 10px; vertical-align: middle; }
+  .tx tbody tr { cursor: pointer; border-bottom: 1px solid var(--line); }
   .tx tbody tr:hover { background: var(--surface-2); }
   .tx tbody tr.sel { background: var(--accent-soft); }
-  .tx tbody tr:last-child td { border-bottom: 0; }
+  .tx tbody tr:last-child { border-bottom: 0; }
   .tx tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .tx .ck { width: 44px; text-align: center; }
   .tx .ck input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
@@ -356,10 +359,10 @@
   .tx .dt .tiny { margin-left: 6px; }
   .tx .ds { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .tx .ds b { font-weight: 600; }
-  .tx .em { width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; flex: none; font-size: 15px; }
+  .tx .em { width: 24px; height: 24px; border-radius: 7px; background: var(--surface-2); display: grid; place-items: center; flex: none; font-size: 13px; }
   .tx .am { font-weight: 650; white-space: nowrap; }
   .bulk {
-    position: fixed; left: calc(var(--side-w) + 36px); right: calc(var(--dock-w) + 36px); bottom: 24px; z-index: 32;
+    position: fixed; left: calc(var(--side-w) + 20px); right: calc(var(--dock-w) + 20px); bottom: 16px; z-index: 32;
     display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 18px; border-radius: 16px;
     background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
     max-width: 900px; margin: 0 auto;

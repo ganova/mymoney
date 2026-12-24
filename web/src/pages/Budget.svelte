@@ -460,13 +460,13 @@
   .groups, .grp { display: contents; }
   @container page (min-width: 760px) {
     .bud > :global(.pnav) { max-width: 360px; }
-    .summary { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; padding: 20px 24px; }
+    .summary { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; padding: 12px 14px; }
     .summary > :global(*) { grid-column: 1 / -1; }
     .summary > .grid3 { grid-column: span 1; }
     .summary > .divider { display: none; }
-    .grid3 .bold { font-size: 19px; }
-    .groups { display: block; columns: 2; column-gap: 20px; }
-    .grp { display: block; break-inside: avoid; margin-bottom: 18px; }
+    .grid3 .bold { font-size: 16px; }
+    .groups { display: block; columns: 2; column-gap: 12px; }
+    .grp { display: block; break-inside: avoid; margin-bottom: 12px; }
     .grp > .section-label { margin-top: 0; }
   }
   @container page (min-width: 1180px) {

@@ -24,4 +24,10 @@
   .mid:disabled { cursor: default; }
   .lbl { font-weight: 700; font-size: 16px; }
   .rng { font-size: 12px; color: var(--muted); }
+  @media (min-width: 1024px) {
+    .pnav { border-radius: 9px; padding: 0; }
+    .mid { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; }
+    .lbl { font-size: 14px; }
+    .rng { font-size: 11.5px; }
+  }
 </style>
