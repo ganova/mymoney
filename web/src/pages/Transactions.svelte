@@ -65,13 +65,15 @@
         out.push(g);
       }
       g.items.push(t);
+      if (t.excluded) continue;
       if (t.type === 'expense') g.out += t.amount;
       if (t.type === 'income') g.in += t.amount;
     }
     return out;
   });
-  const totalOut = $derived(list.reduce((s, t) => (t.type === 'expense' ? s + t.amount : s), 0));
-  const totalIn = $derived(list.reduce((s, t) => (t.type === 'income' ? s + t.amount : s), 0));
+  const totalOut = $derived(list.reduce((s, t) => (t.type === 'expense' && !t.excluded ? s + t.amount : s), 0));
+  const totalIn = $derived(list.reduce((s, t) => (t.type === 'income' && !t.excluded ? s + t.amount : s), 0));
+  const excluded = $derived(list.filter((t) => t.excluded));
   const filterCount = $derived((accountId ? 1 : 0) + (categoryId ? 1 : 0) + (allTime ? 1 : 0));
 
   // ---- tampilan tabel (desktop): urutkan, pilih banyak, aksi massal ----
@@ -145,6 +147,22 @@
     try {
       for (const t of targets) await api.put(`/transactions/${t.id}`, { ...t, category_id: c.id });
       toast(`${targets.length} transaksi dipindah ke ${c.name}`);
+      await changed();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      bulkBusy = false;
+    }
+  }
+  const allExcluded = $derived(pickedList.length > 0 && pickedList.every((t) => t.excluded || (t.type !== 'expense' && t.type !== 'income')) && pickedList.some((t) => t.excluded));
+  async function bulkExclude() {
+    const to = !allExcluded;
+    const targets = pickedList.filter((t) => (t.type === 'expense' || t.type === 'income') && !!t.excluded !== to);
+    if (!targets.length) return toast('Transfer dan penyesuaian memang tidak dihitung', { kind: 'error' });
+    bulkBusy = true;
+    try {
+      for (const t of targets) await api.put(`/transactions/${t.id}`, { ...t, excluded: to });
+      toast(to ? `${targets.length} transaksi tidak dihitung lagi` : `${targets.length} transaksi dihitung kembali`);
       await changed();
     } catch (err) {
       toastError(err);
@@ -254,6 +272,10 @@
     <div class="grow desk-only" title="Sama dengan halaman Akun & Saldo"><div class="tiny muted">Saldo sekarang · {accountId ? acc(accountId)?.name : 'semua akun'}</div><div class="bold num" class:bad={balanceNow < 0}>{rp(balanceNow)}</div></div>
   </div>
 
+  {#if excluded.length}
+    <div class="tiny muted excl-note">{excluded.length} transaksi tidak dihitung di Masuk/Keluar, budget, dan laporan (saldo tetap berubah).</div>
+  {/if}
+
   <div class:dim={loading}>
     {#if groups.length === 0 && !loading}
       <div class="card empty">
@@ -296,11 +318,12 @@
                 <td class="ds">
                   <span class="em">{t.type === 'transfer' ? '🔁' : t.type === 'adjust' ? '⚖️' : (c?.icon ?? (t.type === 'income' ? '💵' : '🧾'))}</span>
                   <span class="grow ellipsis"><b>{t.description || c?.name || 'Transaksi'}</b>{#if t.note}<span class="muted">&nbsp;— {t.note}</span>{/if}</span>
+                  {#if t.excluded}<span class="badge" title="Tidak dihitung di laporan" aria-label="Tidak dihitung di laporan">🚫</span>{/if}
                   {#if t.source && t.source !== 'manual'}<span class="badge">{t.source === 'ai_text' ? 'AI' : t.source === 'ai_image' ? 'scan' : t.source === 'import' ? 'impor' : t.source === 'shortcut' ? 'siri' : t.source === 'email' ? 'email' : t.source}</span>{/if}
                 </td>
                 <td class="ellipsis">{#if t.type === 'transfer'}<span class="muted">Transfer</span>{:else if t.type === 'adjust'}<span class="muted">Penyesuaian</span>{:else}{c?.name ?? '—'}{#if s}<span class="muted">&nbsp;· {s.name}</span>{/if}{/if}</td>
                 <td class="ellipsis">{acc(t.account_id)?.name ?? '?'}{#if t.type === 'transfer'}<span class="muted">&nbsp;→ {anyAccount(t.to_account_id)?.name ?? '?'}</span>{/if}</td>
-                <td class="r num am" class:good={v > 0} class:muted={v === 0}>{v > 0 ? '+' : v < 0 ? '−' : ''}{rp(Math.abs(t.amount))}</td>
+                <td class="r num am" class:good={v > 0 && !t.excluded} class:muted={v === 0 || t.excluded}>{v > 0 ? '+' : v < 0 ? '−' : ''}{rp(Math.abs(t.amount))}</td>
                 <td class="r num bal" class:bad={(t.balance_after ?? 0) < 0}>{t.balance_after === undefined ? '' : rp(t.balance_after)}</td>
               </tr>
             {/each}
@@ -337,6 +360,7 @@
       <option value="">Ubah kategori…</option>
       {#each activeCategories() as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}
     </select>
+    <button class="btn sm" onclick={bulkExclude} disabled={bulkBusy}>{allExcluded ? 'Hitung lagi' : 'Jangan hitung'}</button>
     <button class="btn sm danger" onclick={bulkDelete} disabled={bulkBusy}><Icon name="trash" size={16} /> Hapus</button>
     <button class="btn sm" onclick={() => (picked = {})}>Batal</button>
   </div>
@@ -350,6 +374,7 @@
   }
   .search input { border: 0; background: transparent; min-height: 44px; flex: 1; outline: none; font-size: 16px; color: var(--text); }
   .summary { background: var(--surface); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); }
+  .excl-note { margin: -4px 4px 0; }
   .day { margin: 16px 4px 6px; }
   .dim { opacity: 0.6; transition: opacity 0.2s; }
   .icon-btn { position: relative; }

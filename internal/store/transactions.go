@@ -31,19 +31,23 @@ type Transaction struct {
 	Note           string `json:"note"`
 	Source         string `json:"source"`
 	Raw            string `json:"raw,omitempty"`
-	CreatedAt      string `json:"created_at"`
+	// Excluded: saldo akun tetap berubah, tetapi tidak dihitung sebagai
+	// pemasukan/pengeluaran, budget, jatah, maupun laporan (mis. uang titipan,
+	// talangan kantor). Hanya untuk expense/income.
+	Excluded  bool   `json:"excluded"`
+	CreatedAt string `json:"created_at"`
 	// BalanceAfter: saldo akun yang difilter, atau total saldo semua akun bila tanpa
 	// filter akun, tepat setelah transaksi ini menurut
 	// urutan tanggal lalu id. Hanya diisi oleh ListTransactions.
 	BalanceAfter *int64 `json:"balance_after,omitempty"`
 }
 
-const txCols = `id, date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw, created_at`
+const txCols = `id, date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw, excluded, created_at`
 
 func scanTx(sc interface{ Scan(...any) error }) (Transaction, error) {
 	var t Transaction
 	var to, cat, debt, isrc sql.NullInt64
-	err := sc.Scan(&t.ID, &t.Date, &t.Type, &t.Amount, &t.AccountID, &to, &cat, &debt, &isrc, &t.LedgerID, &t.Description, &t.Note, &t.Source, &t.Raw, &t.CreatedAt)
+	err := sc.Scan(&t.ID, &t.Date, &t.Type, &t.Amount, &t.AccountID, &to, &cat, &debt, &isrc, &t.LedgerID, &t.Description, &t.Note, &t.Source, &t.Raw, &t.Excluded, &t.CreatedAt)
 	t.ToAccountID, t.CategoryID, t.DebtID, t.IncomeSourceID = ptr(to), ptr(cat), ptr(debt), ptr(isrc)
 	return t, err
 }
@@ -96,6 +100,9 @@ func (s *Store) validate(ctx context.Context, t *Transaction) error {
 	if t.Type == "adjust" {
 		t.CategoryID, t.DebtID = nil, nil
 	}
+	if t.Type != "expense" && t.Type != "income" {
+		t.Excluded = false // transfer & penyesuaian memang tidak pernah dihitung
+	}
 	if t.CategoryID != nil && *t.CategoryID == 0 {
 		t.CategoryID = nil
 	}
@@ -147,9 +154,9 @@ func (s *Store) CreateTransaction(ctx context.Context, t Transaction) (Transacti
 	if err := s.validate(ctx, &t); err != nil {
 		return t, err
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO transactions (date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO transactions (date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw, excluded)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw, t.Excluded)
 	if err != nil {
 		return t, err
 	}
@@ -172,9 +179,9 @@ func (s *Store) CreateTransactions(ctx context.Context, list []Transaction) ([]T
 	defer tx.Rollback()
 	ids := make([]int64, 0, len(list))
 	for _, t := range list {
-		res, err := tx.ExecContext(ctx, `INSERT INTO transactions (date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw)
+		res, err := tx.ExecContext(ctx, `INSERT INTO transactions (date, type, amount, account_id, to_account_id, category_id, debt_id, income_source_id, ledger_id, description, note, source, raw, excluded)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw, t.Excluded)
 		if err != nil {
 			return nil, err
 		}
@@ -220,8 +227,8 @@ func (s *Store) UpdateTransaction(ctx context.Context, t Transaction) (Transacti
 	if err := s.validate(ctx, &t); err != nil {
 		return t, err
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE transactions SET date=?, type=?, amount=?, account_id=?, to_account_id=?, category_id=?, debt_id=?, income_source_id=?, ledger_id=?, description=?, note=?, source=?, raw=?, updated_at=datetime('now') WHERE id=?`,
-		t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw, t.ID)
+	_, err = s.DB.ExecContext(ctx, `UPDATE transactions SET date=?, type=?, amount=?, account_id=?, to_account_id=?, category_id=?, debt_id=?, income_source_id=?, ledger_id=?, description=?, note=?, source=?, raw=?, excluded=?, updated_at=datetime('now') WHERE id=?`,
+		t.Date, t.Type, t.Amount, t.AccountID, nullInt(t.ToAccountID), nullInt(t.CategoryID), nullInt(t.DebtID), nullInt(t.IncomeSourceID), t.LedgerID, t.Description, t.Note, t.Source, t.Raw, t.Excluded, t.ID)
 	if err != nil {
 		return t, err
 	}

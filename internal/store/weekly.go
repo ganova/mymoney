@@ -118,7 +118,7 @@ func (s *Store) weeklyPlan(ctx context.Context, p period.Period, d *Dashboard) (
 // flexSpent menjumlahkan pengeluaran yang BUKAN kategori budget wajib
 // (kategori fleksibel dan yang belum punya budget).
 func (s *Store) flexSpent(ctx context.Context, from, to, periodKey string, mandatoryCats []int64) (int64, error) {
-	q := `SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE ledger_id = ? AND type = 'expense' AND date BETWEEN ? AND ?`
+	q := `SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE excluded = 0 AND ledger_id = ? AND type = 'expense' AND date BETWEEN ? AND ?`
 	args := []any{LedgerID(ctx), from, to}
 	if len(mandatoryCats) > 0 {
 		q += ` AND (category_id IS NULL OR category_id NOT IN (`

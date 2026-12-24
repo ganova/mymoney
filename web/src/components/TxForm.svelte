@@ -36,6 +36,7 @@
     income_source_id: initial.income_source_id ?? null,
     date: initial.date || app.today,
     note: initial.note ?? '',
+    excluded: initial.excluded ?? false,
   });
   let busy = $state(false);
   let showAllCats = $state(false);
@@ -96,6 +97,7 @@
       date: f.date,
       note: f.note.trim(),
       source: initial.source,
+      excluded: (f.type === 'expense' || f.type === 'income') && f.excluded,
     };
     if (mode === 'draft') {
       onsaved({ ...(initial as Transaction), ...body } as Transaction);
@@ -241,6 +243,16 @@
     <input class="input" bind:value={f.note} placeholder="Tambahan info" />
   </label>
 
+  {#if mode === 'api' && (f.type === 'expense' || f.type === 'income')}
+    <label class="row between excl">
+      <span class="grow">
+        <span class="bold small">Jangan hitung di laporan</span><br />
+        <span class="tiny muted">Saldo tetap berubah, tapi tidak masuk {f.type === 'income' ? 'pemasukan' : 'pengeluaran'}, budget, dan jatah. Cocok untuk talangan atau titipan.</span>
+      </span>
+      <span class="toggle"><input type="checkbox" bind:checked={f.excluded} /><span></span></span>
+    </label>
+  {/if}
+
   {#if initial.raw}
     <details class="raw small muted">
       <summary>Teks asli dari bank</summary>
@@ -275,6 +287,7 @@
   .nm { font-size: 11px; line-height: 1.2; text-align: center; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .cat.on .nm { color: var(--accent-ink); font-weight: 600; }
   .actions { margin-top: 4px; }
+  .excl { gap: 12px; }
   .raw pre { white-space: pre-wrap; font-size: 12px; background: var(--surface-2); padding: 8px; border-radius: 8px; margin: 6px 0 0; }
   input[type='date'] { min-width: 0; }
 </style>

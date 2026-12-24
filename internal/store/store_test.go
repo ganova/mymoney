@@ -648,3 +648,62 @@ func TestBalanceAfterInList(t *testing.T) {
 		}
 	}
 }
+
+// Transaksi yang dikecualikan tetap mengubah saldo, tetapi tidak masuk
+// pengeluaran/pemasukan, budget, jatah mingguan, maupun laporan.
+func TestExcludedTransactions(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	bca, makan := idOf(t, s, "BCA"), idOf(t, s, "Makan & Minum")
+	p := period.For(s.Today(), 28)
+	if _, err := s.UpsertBudget(ctx, Budget{Period: p.Key, CategoryID: makan, Amount: 1_000_000}); err != nil {
+		t.Fatal(err)
+	}
+	day := s.Today().Format("2006-01-02")
+	if _, err := s.CreateTransaction(ctx, Transaction{Date: day, Type: "expense", Amount: 25_000, AccountID: bca, CategoryID: i64(makan), Description: "makan"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.CreateTransactions(ctx, []Transaction{
+		{Date: day, Type: "expense", Amount: 700_000, AccountID: bca, CategoryID: i64(makan), Description: "talangan kantor", Excluded: true},
+		{Date: day, Type: "income", Amount: 500_000, AccountID: bca, Description: "titipan", Excluded: true},
+	})
+	if err != nil || !list[0].Excluded || !list[1].Excluded {
+		t.Fatalf("%+v %v", list, err)
+	}
+	check := func(expense int64) {
+		t.Helper()
+		d, err := s.Dashboard(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Report(ctx, p, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var daily, byCat int64
+		for _, x := range r.Daily {
+			daily += x.Expense
+		}
+		for _, x := range r.ByCategory {
+			byCat += x.Total
+		}
+		if d.Expense != expense || d.Income != 0 || d.SpentToday != expense || d.Budgets[0].Actual != expense || d.Weekly.Spent != expense || d.Weekly.Income != 0 ||
+			r.Expense != expense || daily != expense || byCat != expense || r.Top[0].Total > expense || r.ByAccount[0].Expense != expense || r.ByAccount[0].Income != 0 {
+			t.Fatalf("harus %d: %+v\n%+v", expense, d, r)
+		}
+		if d.TotalBalance != -225_000 {
+			t.Fatalf("saldo harus tetap berubah: %d", d.TotalBalance)
+		}
+	}
+	check(25_000)
+	x := list[0]
+	x.Excluded = false
+	if x, err = s.UpdateTransaction(ctx, x); err != nil || x.Excluded {
+		t.Fatalf("%+v %v", x, err)
+	}
+	check(725_000)
+	x.Excluded, x.Type, x.ToAccountID = true, "transfer", i64(idOf(t, s, "Tunai"))
+	if x, err = s.UpdateTransaction(ctx, x); err != nil || x.Excluded {
+		t.Fatalf("transfer tidak perlu tanda: %+v %v", x, err)
+	}
+}

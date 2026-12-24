@@ -593,7 +593,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		catName[c.ID] = c.Name
 	}
 	typeName := map[string]string{"expense": "Pengeluaran", "income": "Pemasukan", "transfer": "Transfer", "adjust": "Penyesuaian"}
-	header := []string{"Tanggal", "Jenis", "Nominal", "Deskripsi", "Kategori", "Akun", "Akun Tujuan", "Catatan", "Sumber"}
+	header := []string{"Tanggal", "Jenis", "Nominal", "Deskripsi", "Kategori", "Akun", "Akun Tujuan", "Catatan", "Sumber", "Dihitung"}
 	row := func(t store.Transaction) []any {
 		cat, to := "", ""
 		if t.CategoryID != nil {
@@ -602,7 +602,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		if t.ToAccountID != nil {
 			to = accName[*t.ToAccountID]
 		}
-		return []any{t.Date, typeName[t.Type], t.Amount, t.Description, cat, accName[t.AccountID], to, t.Note, t.Source}
+		return []any{t.Date, typeName[t.Type], t.Amount, t.Description, cat, accName[t.AccountID], to, t.Note, t.Source, countedLabel(t)}
 	}
 	name := "mymoney-" + p.Key
 	if r.URL.Query().Get("all") == "1" {

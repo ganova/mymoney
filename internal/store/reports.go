@@ -82,13 +82,13 @@ func (s *Store) totals(ctx context.Context, from, to string) (income, expense in
 	err = s.DB.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(CASE WHEN type='income' THEN amount END),0),
 		COALESCE(SUM(CASE WHEN type='expense' THEN amount END),0)
-		FROM transactions WHERE ledger_id = ? AND date BETWEEN ? AND ?`, LedgerID(ctx), from, to).Scan(&income, &expense)
+		FROM transactions WHERE excluded = 0 AND ledger_id = ? AND date BETWEEN ? AND ?`, LedgerID(ctx), from, to).Scan(&income, &expense)
 	return
 }
 
 func (s *Store) byCategory(ctx context.Context, from, to string) ([]CatTotal, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT category_id, type, SUM(amount), COUNT(*) FROM transactions
-		WHERE ledger_id = ? AND date BETWEEN ? AND ? AND type IN ('income','expense') GROUP BY category_id, type ORDER BY SUM(amount) DESC`, LedgerID(ctx), from, to)
+		WHERE excluded = 0 AND ledger_id = ? AND date BETWEEN ? AND ? AND type IN ('income','expense') GROUP BY category_id, type ORDER BY SUM(amount) DESC`, LedgerID(ctx), from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ type SourceTotal struct {
 
 func (s *Store) incomeBySource(ctx context.Context, from, to string) ([]SourceTotal, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT income_source_id, SUM(amount), COUNT(*) FROM transactions
-		WHERE ledger_id = ? AND type = 'income' AND date BETWEEN ? AND ? GROUP BY income_source_id ORDER BY SUM(amount) DESC`, LedgerID(ctx), from, to)
+		WHERE excluded = 0 AND ledger_id = ? AND type = 'income' AND date BETWEEN ? AND ? GROUP BY income_source_id ORDER BY SUM(amount) DESC`, LedgerID(ctx), from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (s *Store) daily(ctx context.Context, p period.Period) ([]DayTotal, error) 
 	rows, err := s.DB.QueryContext(ctx, `SELECT date,
 		COALESCE(SUM(CASE WHEN type='expense' THEN amount END),0),
 		COALESCE(SUM(CASE WHEN type='income' THEN amount END),0)
-		FROM transactions WHERE ledger_id = ? AND date BETWEEN ? AND ? GROUP BY date`, LedgerID(ctx), p.StartStr(), p.EndStr())
+		FROM transactions WHERE excluded = 0 AND ledger_id = ? AND date BETWEEN ? AND ? GROUP BY date`, LedgerID(ctx), p.StartStr(), p.EndStr())
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +417,7 @@ func (s *Store) Report(ctx context.Context, p period.Period, historyN int) (*Rep
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT description, MAX(category_id), SUM(amount), COUNT(*) FROM transactions
-		WHERE ledger_id = ? AND date BETWEEN ? AND ? AND type = 'expense' GROUP BY lower(description) ORDER BY SUM(amount) DESC LIMIT 15`, LedgerID(ctx), p.StartStr(), p.EndStr())
+		WHERE excluded = 0 AND ledger_id = ? AND date BETWEEN ? AND ? AND type = 'expense' GROUP BY lower(description) ORDER BY SUM(amount) DESC LIMIT 15`, LedgerID(ctx), p.StartStr(), p.EndStr())
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +435,7 @@ func (s *Store) Report(ctx context.Context, p period.Period, historyN int) (*Rep
 	rows.Close()
 	rows, err = s.DB.QueryContext(ctx, `SELECT account_id,
 		COALESCE(SUM(CASE WHEN type='expense' THEN amount END),0), COALESCE(SUM(CASE WHEN type='income' THEN amount END),0)
-		FROM transactions WHERE ledger_id = ? AND date BETWEEN ? AND ? AND type IN ('income','expense') GROUP BY account_id ORDER BY 2 DESC`, LedgerID(ctx), p.StartStr(), p.EndStr())
+		FROM transactions WHERE excluded = 0 AND ledger_id = ? AND date BETWEEN ? AND ? AND type IN ('income','expense') GROUP BY account_id ORDER BY 2 DESC`, LedgerID(ctx), p.StartStr(), p.EndStr())
 	if err != nil {
 		return nil, err
 	}

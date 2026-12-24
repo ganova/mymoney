@@ -125,6 +125,8 @@ export interface Transaction {
   note: string;
   source: string;
   raw?: string;
+  /** saldo berubah, tetapi tidak dihitung di pengeluaran/budget/laporan */
+  excluded?: boolean;
   created_at?: string;
   /** saldo akun setelah transaksi ini (hanya dari daftar transaksi) */
   /** saldo berjalan: akun yang difilter, atau total semua akun non-kredit */

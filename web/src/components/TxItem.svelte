@@ -20,6 +20,7 @@
       if (a) parts.push(a.name);
     }
     if (d) parts.push(d.name);
+    if (tx.excluded) parts.push('tidak dihitung');
     if (showDate) parts.unshift(shortDate(tx.date));
     return parts.join(' · ');
   });
@@ -32,7 +33,7 @@
     <div class="ellipsis desc">{tx.description || c?.name || 'Transaksi'}</div>
     <div class="ellipsis small muted">{sub}</div>
   </div>
-  <div class="amt num" class:inc={tx.type === 'income'} class:trf={tx.type === 'transfer' || tx.type === 'adjust'}>
+  <div class="amt num" class:inc={tx.type === 'income' && !tx.excluded} class:trf={tx.type === 'transfer' || tx.type === 'adjust' || tx.excluded}>
     {sign}{rp(Math.abs(tx.amount)).replace('-', '')}
   </div>
 </button>

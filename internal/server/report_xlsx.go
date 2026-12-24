@@ -316,9 +316,9 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 		for i := len(txs) - 1; i >= 0; i-- { // urut tanggal naik
 			t := txs[i]
 			rows = append(rows, []any{t.Date, typeName[t.Type], t.Amount, t.Description, nameOf(t.CategoryID, catName, ""), accName[t.AccountID],
-				nameOf(t.ToAccountID, accName, ""), nameOf(t.IncomeSourceID, srcName, ""), t.Note, t.Source})
+				nameOf(t.ToAccountID, accName, ""), nameOf(t.IncomeSourceID, srcName, ""), t.Note, t.Source, countedLabel(t)})
 		}
-		table(sh, 1, "", []any{"Tanggal", "Jenis", "Nominal", "Deskripsi", "Kategori", "Akun", "Akun tujuan", "Sumber pemasukan", "Catatan", "Asal data"}, rows, 3)
+		table(sh, 1, "", []any{"Tanggal", "Jenis", "Nominal", "Deskripsi", "Kategori", "Akun", "Akun tujuan", "Sumber pemasukan", "Catatan", "Asal data", "Dihitung"}, rows, 3)
 		x.SetColWidth(sh, "A", "B", 13)
 		x.SetColWidth(sh, "C", "C", 16)
 		x.SetColWidth(sh, "D", "D", 34)
@@ -329,4 +329,12 @@ func (s *Server) buildMonthlyReport(ctx context.Context, p period.Period, ledger
 		x.SetActiveSheet(idx)
 	}
 	return x, true, nil
+}
+
+// countedLabel menjelaskan di ekspor apakah transaksi masuk hitungan laporan.
+func countedLabel(t store.Transaction) string {
+	if t.Excluded {
+		return "Tidak"
+	}
+	return "Ya"
 }

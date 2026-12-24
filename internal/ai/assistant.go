@@ -265,8 +265,12 @@ func (s *Service) runTool(ctx context.Context, c *Context, name, raw string) (st
 			if t.ToAccountID != nil {
 				acc += " → " + c.accName(*t.ToAccountID)
 			}
-			fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s\n", t.Date, t.Type, money.Format(t.Amount), t.Description, c.catName(t.CategoryID), acc)
-			if t.Type == "expense" {
+			mark := ""
+			if t.Excluded {
+				mark = " | (tidak dihitung di laporan)"
+			}
+			fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s%s\n", t.Date, t.Type, money.Format(t.Amount), t.Description, c.catName(t.CategoryID), acc, mark)
+			if t.Type == "expense" && !t.Excluded {
 				total += t.Amount
 			}
 		}
