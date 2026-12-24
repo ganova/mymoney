@@ -51,6 +51,12 @@ func (s *Store) learn(ctx context.Context, t Transaction) {
 	if t.Type != "transfer" && t.CategoryID == nil {
 		return
 	}
+	if t.Source == "email" && t.CategoryID != nil {
+		// "Lain-lain" dari email berarti belum diketahui, bukan pilihan pengguna
+		if c, err := s.GetCategory(ctx, *t.CategoryID); err == nil && strings.HasPrefix(c.Name, "Lain-lain") {
+			return
+		}
+	}
 	acc := t.AccountID
 	s.DB.ExecContext(ctx, `INSERT INTO rules (pattern, type, category_id, account_id) VALUES (?,?,?,?)
 		ON CONFLICT(pattern) DO UPDATE SET

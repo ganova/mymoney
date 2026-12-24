@@ -93,6 +93,7 @@
   </header>
   <h1 class="title">Email Bank Otomatis</h1>
   <p class="small text-2">MyMoney membaca email notifikasi transaksi (mis. dari BCA) di Gmail Anda setiap 5 menit, lalu mencatatnya otomatis. Email tidak ditandai sudah dibaca dan tidak diubah.</p>
+  <p class="tiny muted">Dari BCA, yang tercatat adalah uang keluar lewat myBCA (QRIS, transfer, virtual account, top up, tarik tunai). Uang masuk tidak dikirimi email, jadi tetap dicatat sendiri. Transaksi gagal dilewati.</p>
 
   {#if cfg}
     <div class="card stack">

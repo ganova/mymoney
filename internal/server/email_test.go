@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -154,5 +155,43 @@ func TestEmailImportFromGmail(t *testing.T) {
 	c.json("POST", "/api/email/test", nil, &test)
 	if test.OK || test.Message == "" {
 		t.Fatalf("login salah: %+v", test)
+	}
+}
+
+// Transaksi kembar dicatat dua-duanya; catatan manual hanya menutup satu email.
+func TestEmailTwinsAndManual(t *testing.T) {
+	addr, user := startIMAP(t)
+	loc, _ := time.LoadLocation("Asia/Jakarta")
+	st, err := store.OpenMemory(loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	srv, err := New(config.Config{Location: loc, DataDir: t.TempDir()}, st, ai.New(ai.Config{}, st), fstest.MapFS{"index.html": {Data: []byte("x")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.imapAddr, srv.imapInsecure = addr, true
+	now := time.Now().In(loc)
+	// lebih banyak dari satu putaran (100), semuanya harus tersusul
+	for i := range 103 {
+		body := "Hello BUDI SANTOSO,\r\nStatus : Successful\r\nTransaction Date : " + now.Format("02 Jan 2006 15:04:05") + "\r\nTransaction Type : QRIS Payment\r\nPayment to : PARKIR\r\nTotal Payment : IDR 5,000.00\r\n"
+		addMail(t, user, "BCA <bca@bca.co.id>", "Internet Transaction Journal", "text/plain", body, "p"+strconv.Itoa(i)+"@bca.co.id", now.Add(-time.Duration(200-i)*time.Second))
+	}
+	accs, _ := st.ListAccounts(t.Context())
+	if _, err := st.CreateTransaction(t.Context(), store.Transaction{Type: "expense", Amount: 5_000, AccountID: accs[0].ID, Description: "parkir", Date: now.Format("2006-01-02")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.saveEmailConfig(emailConfig{Enabled: true, Email: "saya@gmail.com", Password: "abcdefghijklmnop", Sender: "bca.co.id", LedgerID: 1, AccountID: accs[0].ID, Since: now.AddDate(0, 0, -1).Format("2006-01-02")}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := srv.processEmails(t.Context())
+	if err != nil || a.Checked != 100 || a.Saved != 99 || a.Skipped != 1 {
+		t.Fatalf("putaran 1: %+v %v", a, err)
+	}
+	b, _ := srv.processEmails(t.Context())
+	c, _ := srv.processEmails(t.Context())
+	if b.Saved != 3 || c.Checked != 0 {
+		t.Fatalf("putaran berikutnya: %+v %+v", b, c)
 	}
 }

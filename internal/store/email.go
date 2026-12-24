@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 // EmailImport mencatat satu email notifikasi yang sudah diproses.
@@ -66,4 +67,34 @@ func (s *Store) DeleteEmailImport(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// FindManualDuplicate mencari catatan pengguna (bukan dari email) untuk
+// transaksi yang sama: akun dan nominal sama, tanggal berselisih maksimal 2
+// hari. Setiap catatan hanya bisa dipasangkan dengan satu email, sehingga dua
+// transaksi kembar (mis. parkir Rp5.000 dua kali) tetap tercatat dua-duanya.
+func (s *Store) FindManualDuplicate(ctx context.Context, t Transaction) int64 {
+	d, err := time.Parse("2006-01-02", t.Date)
+	if err != nil {
+		return 0
+	}
+	// uang keluar bisa dicatat pengguna sebagai pengeluaran atau transfer
+	types := "'expense','transfer'"
+	amount := t.Amount
+	if t.Type == "income" {
+		types = "'income'"
+	} else if t.Type == "adjust" {
+		amount = -amount
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, `SELECT t.id FROM transactions t
+		WHERE t.ledger_id = ? AND t.account_id = ? AND t.source != 'email' AND t.type IN (`+types+`) AND t.amount = ?
+		  AND t.date BETWEEN ? AND ?
+		  AND NOT EXISTS (SELECT 1 FROM email_imports e WHERE ',' || e.tx_ids || ',' LIKE '%,' || t.id || ',%')
+		ORDER BY abs(julianday(t.date) - julianday(?)), t.id LIMIT 1`,
+		LedgerID(ctx), t.AccountID, amount, d.AddDate(0, 0, -2).Format("2006-01-02"), d.AddDate(0, 0, 2).Format("2006-01-02"), t.Date).Scan(&id)
+	if err != nil {
+		return 0
+	}
+	return id
 }

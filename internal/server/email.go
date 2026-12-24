@@ -79,7 +79,7 @@ func (s *Server) processEmails(ctx context.Context) (emailResult, error) {
 	if !c.Enabled || c.Email == "" || c.Password == "" {
 		return res, nil
 	}
-	msgs, err := mailimport.Fetch(s.mailConfig(c), s.emailSince(c), 50)
+	msgs, err := mailimport.Fetch(s.mailConfig(c), s.emailSince(c), 100, func(id string) bool { return s.store.HasEmailImport(ctx, id) })
 	now := time.Now().In(s.cfg.Location).Format("2006-01-02 15:04")
 	s.store.SetSetting(ctx, "email_last_check", now)
 	if err != nil {
@@ -95,13 +95,17 @@ func (s *Server) processEmails(ctx context.Context) (emailResult, error) {
 		}
 		res.Checked++
 		rec := store.EmailImport{LedgerID: c.LedgerID, MessageID: m.MessageID, Sender: m.From, Subject: m.Subject, ReceivedAt: m.Date.In(s.cfg.Location).Format("2006-01-02 15:04")}
-		saved, note, err := s.importEmail(lctx, c, m)
+		saved, dup, note, err := s.importEmail(lctx, c, m)
 		switch {
 		case err != nil:
 			rec.Status, rec.Note = "gagal", err.Error()
 			res.Failed++
 		case len(saved) == 0:
+			// ingat catatan pengguna yang dipasangkan dengan email ini
 			rec.Status, rec.Note = "dilewati", note
+			if dup != 0 {
+				rec.TxIDs = strconv.FormatInt(dup, 10)
+			}
 			res.Skipped++
 		default:
 			ids := make([]string, len(saved))
@@ -121,59 +125,76 @@ func (s *Server) processEmails(ctx context.Context) (emailResult, error) {
 	return res, nil
 }
 
-// importEmail mengubah satu email menjadi transaksi: AI bila aktif, selain
-// itu (atau bila AI gagal) pembaca email tanpa AI. Duplikat dilewati.
-func (s *Server) importEmail(ctx context.Context, c emailConfig, m mailimport.Message) ([]store.Transaction, string, error) {
+// importEmail mengubah satu email menjadi transaksi. Email transaksi myBCA
+// dibaca pasti dari tabelnya (AI hanya membantu menebak kategori); email lain
+// lewat AI bila aktif, atau pembaca umum tanpa AI. Bila pengguna sudah
+// mencatatnya sendiri, id catatan itu dikembalikan sebagai dup.
+func (s *Server) importEmail(ctx context.Context, c emailConfig, m mailimport.Message) (saved []store.Transaction, dup int64, note string, err error) {
 	text := "Subjek: " + m.Subject + "\nWaktu email: " + m.Date.In(s.cfg.Location).Format("2006-01-02 15:04") + "\n\n" + m.Text
 	if len(text) > 8000 {
-		text = text[:8000]
+		text = strings.ToValidUTF8(text[:8000], "")
 	}
+	bank, err := ai.ParseMyBCA(ctx, s.store, m.Text, c.AccountID)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	var txs []store.Transaction
+	if bank != nil {
+		if len(bank.Txs) == 0 {
+			return nil, 0, bank.Note, nil
+		}
+		txs, note = bank.Txs, bank.Note
+		if id := s.store.FindManualDuplicate(ctx, txs[0]); id != 0 {
+			return nil, id, "sudah Anda catat sebelumnya", nil
+		}
+		if bank.Guess && s.aiOn(ctx) {
+			if r, err := s.ai.Extract(ctx, ai.ExtractInput{Text: text, AccountID: c.AccountID, Kind: "email"}); err == nil && len(r.Drafts) > 0 && r.Drafts[0].Type == "expense" && r.Drafts[0].CategoryID != nil {
+				txs[0].CategoryID = r.Drafts[0].CategoryID
+				note += " · kategori ditebak AI"
+			}
+		}
+		saved, err = s.store.CreateTransactions(ctx, txs)
+		return saved, 0, note, err
+	}
+
 	var drafts []ai.Draft
-	note := ""
+	read := false
 	if s.aiOn(ctx) {
 		r, err := s.ai.Extract(ctx, ai.ExtractInput{Text: text, AccountID: c.AccountID, Kind: "email"})
 		if err == nil {
-			drafts = r.Drafts
-			note = "dibaca AI"
+			drafts, read, note = r.Drafts, true, "dibaca AI"
 		} else {
 			note = "AI gagal (" + err.Error() + "), dibaca tanpa AI"
 		}
 	}
-	if len(drafts) == 0 {
-		d, err := ai.ParseEmailOffline(ctx, s.store, m.Subject, m.Text, m.Date, c.AccountID, "email")
-		if err != nil {
-			return nil, note, err
+	if !read {
+		if drafts, err = ai.ParseEmailOffline(ctx, s.store, m.Subject, m.Text, m.Date, c.AccountID, "email"); err != nil {
+			return nil, 0, note, err
 		}
-		drafts = d
 		if note == "" {
 			note = "dibaca tanpa AI"
 		}
 	}
-	var txs []store.Transaction
-	dup := 0
 	for _, d := range drafts {
 		if d.Amount <= 0 {
 			continue
 		}
 		t := d.Transaction()
 		t.Source = "email"
-		if s.store.FindDuplicate(ctx, t) != 0 {
-			dup++
+		if id := s.store.FindManualDuplicate(ctx, t); id != 0 {
+			dup = id
 			continue
 		}
 		txs = append(txs, t)
 	}
 	if len(txs) == 0 {
 		if dup > 0 {
-			return nil, "sudah tercatat sebelumnya", nil
+			return nil, dup, "sudah Anda catat sebelumnya", nil
 		}
-		return nil, "tidak ditemukan transaksi di email ini", nil
+		return nil, 0, "tidak ditemukan transaksi di email ini", nil
 	}
-	saved, err := s.store.CreateTransactions(ctx, txs)
-	if err != nil {
-		return nil, note, err
-	}
-	return saved, note, nil
+	saved, err = s.store.CreateTransactions(ctx, txs)
+	return saved, 0, note, err
 }
 
 // RunEmailImport memeriksa email setiap 5 menit selama aplikasi berjalan.

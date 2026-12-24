@@ -16,6 +16,9 @@ var (
 	emailAmount = regexp.MustCompile(`(?i)(?:idr|rp\.?)\s*:?\s*([0-9][0-9.,]*)`)
 	// kata yang menandai nominal transaksi (bukan saldo/biaya)
 	emailAmountKey = regexp.MustCompile(`(?i)(nominal|jumlah|total|amount|sebesar|nilai|transaksi)`)
+	// tanda email berisi transaksi: baris "label : nominal", atau kalimat
+	// berhasil/telah … sebesar Rp …. Promo yang menyebut nominal tidak cocok.
+	emailIsTx      = regexp.MustCompile(`(?im)^[\w ./()-]{0,40}(?:nominal|jumlah|amount|total|payment|nilai|sebesar)[\w ./()-]{0,30}\s*[:：]\s*(?:idr|rp)|(?:berhasil|telah)[^\n]{0,120}sebesar\s+(?:idr|rp)`)
 	emailNotAmount = regexp.MustCompile(`(?i)(saldo|balance|biaya|fee|limit)`)
 	// label penerima/merchant diikuti nilainya (boleh di baris berikutnya)
 	emailField      = regexp.MustCompile(`(?im)^\s*(nama merchant|merchant|nama toko|toko|penerima|nama penerima|tujuan|rekening tujuan|keterangan|berita|keperluan|pembayaran|deskripsi|description|remark)\s*[:：]?\s*(?:\n\s*[:：]?\s*)?([^\n:：]{2,80})$`)
@@ -29,10 +32,12 @@ var (
 // transaksi, deskripsi dari kolom merchant/penerima/keterangan, tanggal dari
 // waktu email. Kategori dan jenis (mis. top up = transfer) ditebak lewat
 // ParseOffline, sehingga aturan dan kebiasaan pengguna ikut dipakai.
+//
+// Email tanpa rincian transaksi (promo, pengumuman) menghasilkan nil.
 func ParseEmailOffline(ctx context.Context, st *store.Store, subject, text string, date time.Time, accountID int64, source string) ([]Draft, error) {
 	body := subject + "\n" + text
 	amount := pickEmailAmount(body)
-	if amount <= 0 {
+	if amount <= 0 || !emailIsTx.MatchString(text) {
 		return nil, nil
 	}
 	desc := pickEmailField(text)

@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -119,9 +120,10 @@ func criteria(cfg Config, since time.Time) *imap.SearchCriteria {
 	return sc
 }
 
-// Fetch mengambil email dari pengirim sejak since (maksimal limit terbaru),
-// dalam mode baca-saja sehingga status "belum dibaca" di Gmail tidak berubah.
-func Fetch(cfg Config, since time.Time, limit int) ([]Message, error) {
+// Fetch mengambil email dari pengirim sejak since yang belum dikenal (seen),
+// maksimal limit email terlama dahulu agar yang tertinggal tersusul di putaran
+// berikutnya. Mode baca-saja: status "belum dibaca" di Gmail tidak berubah.
+func Fetch(cfg Config, since time.Time, limit int, seen func(messageID string) bool) ([]Message, error) {
 	c, err := dial(cfg)
 	if err != nil {
 		return nil, err
@@ -138,8 +140,24 @@ func Fetch(cfg Config, since time.Time, limit int) ([]Message, error) {
 	if len(uids) == 0 {
 		return nil, nil
 	}
+	// lihat amplopnya dulu; isi email hanya diunduh untuk yang baru
+	heads, err := c.Fetch(imap.UIDSetNum(uids...), &imap.FetchOptions{UID: true, Envelope: true}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("mengambil daftar email: %w", err)
+	}
+	uids = uids[:0:0]
+	for _, m := range heads {
+		if e := m.Envelope; e != nil && (!e.Date.IsZero() && e.Date.Before(since) || seen != nil && seen(messageID(e.MessageID, m.UID, e.Date))) {
+			continue
+		}
+		uids = append(uids, m.UID)
+	}
+	if len(uids) == 0 {
+		return nil, nil
+	}
+	slices.Sort(uids)
 	if limit > 0 && len(uids) > limit {
-		uids = uids[len(uids)-limit:]
+		uids = uids[:limit]
 	}
 	section := &imap.FetchItemBodySection{Peek: true}
 	msgs, err := c.Fetch(imap.UIDSetNum(uids...), &imap.FetchOptions{UID: true, Envelope: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
@@ -165,12 +183,17 @@ func Fetch(cfg Config, since time.Time, limit int) ([]Message, error) {
 				msg.Date = m.Envelope.Date
 			}
 		}
-		if msg.MessageID == "" {
-			msg.MessageID = fmt.Sprintf("uid-%d-%d", m.UID, msg.Date.Unix())
-		}
+		msg.MessageID = messageID(msg.MessageID, m.UID, msg.Date)
 		out = append(out, msg)
 	}
 	return out, nil
+}
+
+func messageID(id string, uid imap.UID, at time.Time) string {
+	if id == "" {
+		return fmt.Sprintf("uid-%d-%d", uid, at.Unix())
+	}
+	return id
 }
 
 // Parse mengubah email mentah (RFC 5322) menjadi teks: bagian text/plain bila
